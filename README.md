@@ -1,5 +1,5 @@
 <!-- badges: start -->
-![R-CMD-check](https://github.com/aphp/heemod/actions/workflows/R-CMD-check.yaml/badge.svg)
+[![R-CMD-check](https://github.com/JonssonLinus/heemod_flextunnel/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/JonssonLinus/heemod_flextunnel/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
 # heemod - Health Economic Evaluation MODelling
@@ -10,6 +10,9 @@ Markov Models for Health Economic Evaluations. An implementation of the modellin
 
 This repository currently contains a feature branch extending the original
 `heemod` package with support for grouped tunnel states.
+
+Fork repository:
+<https://github.com/JonssonLinus/heemod_flextunnel>
 
 In standard `state_time` tunnel expansion, the state-time counter resets each
 time an individual enters a new state. The grouped tunnel extension adds a way
@@ -63,7 +66,7 @@ install.packages("heemod")
 * the latest development version from github with:
 
 ```r
-devtools::install_github("aphp/heemod")
+devtools::install_github("JonssonLinus/heemod_flextunnel")
 ```
 
 * `heemod` can be cited with:
