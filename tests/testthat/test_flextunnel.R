@@ -11,17 +11,22 @@ test_that("grouped tunnel time continues across grouped states", {
     C = define_state(cost = 0, qalys = 0)
   )
 
-  res <- run_model(
-    strat = strategy,
-    cycles = 3,
-    method = "beginning",
-    cost = cost,
-    effect = qalys,
-    init = c(A = 1, B = 0, C = 0),
-    tunnel_groups = define_tunnel_groups(progression = c("A", "B"))
+  expect_message(
+    res <- run_model(
+      strat = strategy,
+      cycles = 3,
+      method = "beginning",
+      cost = cost,
+      effect = qalys,
+      init = c(A = 1, B = 0, C = 0),
+      tunnel_groups = define_tunnel_groups(progression = c("A", "B"))
+    ),
+    "detected use of 'tunnel_time'"
   )
 
   expect_equal(res$run_model$.cost[[1]], 6)
+  expect_setequal(names(res$eval_strategy_list[[1]]$counts), c("A", "B", "C"))
+  expect_false(any(grepl("^\\.", names(res$eval_strategy_list[[1]]$counts))))
 })
 
 test_that("state_time_limit is rewritten for grouped states", {

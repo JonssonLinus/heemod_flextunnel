@@ -78,6 +78,10 @@ run_model <- function(...,
 
   if (!is.null(tunnel_groups)) {
     tunnel_groups <- as_tunnel_groups(tunnel_groups)
+    original_strategy_list <- uneval_strategy_list
+    original_init <- init
+    original_inflow <- inflow
+    original_state_time_limit <- state_time_limit
 
     strategy_names <- names(uneval_strategy_list)
     if (is.null(strategy_names)) {
@@ -95,36 +99,75 @@ run_model <- function(...,
       cycles = cycles
     )
 
-    expanded_strategy_list <- list()
-    expansion_maps <- list()
-    for (strategy_name in names(uneval_strategy_list)) {
-      interpolated <- interpolate_strategy_parameters(
-        uneval_strategy_list[[strategy_name]],
-        parameters
+    used_group_names <- sort(unique(unlist(lapply(
+      names(uneval_strategy_list),
+      function(strategy_name) {
+        detect_tunnel_time_usage(
+          strategy = uneval_strategy_list[[strategy_name]],
+          parameters = parameters,
+          tunnel_groups = tunnel_groups
+        )
+      }
+    ))))
+
+    if (length(used_group_names)) {
+      used_tunnel_groups <- tunnel_groups[used_group_names]
+      message(
+        sprintf(
+          "detected use of 'tunnel_time', expanding tunnel group%s: %s.",
+          plur(length(used_tunnel_groups)),
+          paste(
+            vapply(
+              names(used_tunnel_groups),
+              function(group_name) format_tunnel_group_message(group_name, used_tunnel_groups[[group_name]]),
+              character(1)
+            ),
+            collapse = "; "
+          )
+        )
       )
-      expanded_strategy_list[[strategy_name]] <- expand_one_grouped_strategy(
-        strategy = interpolated,
-        tunnel_groups = tunnel_groups,
-        limits = complete_ttl[[strategy_name]],
-        strategy_name = strategy_name
-      )
-      expansion_maps[[strategy_name]] <- build_group_expansion_map(
-        tunnel_groups,
-        complete_ttl[[strategy_name]]
-      )
+    } else {
+      used_tunnel_groups <- NULL
     }
 
-    uneval_strategy_list <- expanded_strategy_list
-    init <- expand_grouped_init_like(init, tunnel_groups, complete_ttl[[1]])
-    inflow <- expand_grouped_init_like(inflow, tunnel_groups, complete_ttl[[1]])
-    state_time_limit <- rewrite_state_time_limit_by_strategy(
-      state_time_limit = state_time_limit,
-      expansion_maps = expansion_maps,
-      strategy_names = names(uneval_strategy_list)
-    )
+    if (!is.null(used_tunnel_groups)) {
+      expanded_strategy_list <- list()
+      expansion_maps <- list()
+      limits_by_strategy <- lapply(
+        names(uneval_strategy_list),
+        function(strategy_name) complete_ttl[[strategy_name]][names(used_tunnel_groups)]
+      )
+      names(limits_by_strategy) <- names(uneval_strategy_list)
+
+      for (strategy_name in names(uneval_strategy_list)) {
+        interpolated <- interpolate_strategy_parameters(
+          uneval_strategy_list[[strategy_name]],
+          parameters
+        )
+        expanded_strategy_list[[strategy_name]] <- expand_one_grouped_strategy(
+          strategy = interpolated,
+          tunnel_groups = used_tunnel_groups,
+          limits = limits_by_strategy[[strategy_name]],
+          strategy_name = strategy_name
+        )
+        expansion_maps[[strategy_name]] <- build_group_expansion_map(
+          used_tunnel_groups,
+          limits_by_strategy[[strategy_name]]
+        )
+      }
+
+      uneval_strategy_list <- expanded_strategy_list
+      init <- expand_grouped_init_like(init, used_tunnel_groups, complete_ttl[[1]][names(used_tunnel_groups)])
+      inflow <- expand_grouped_init_like(inflow, used_tunnel_groups, complete_ttl[[1]][names(used_tunnel_groups)])
+      state_time_limit <- rewrite_state_time_limit_by_strategy(
+        state_time_limit = state_time_limit,
+        expansion_maps = expansion_maps,
+        strategy_names = names(uneval_strategy_list)
+      )
+    }
   }
   
-  run_model_(
+  res <- run_model_(
     uneval_strategy_list = uneval_strategy_list,
     parameters = parameters,
     init = init,
@@ -136,6 +179,20 @@ run_model <- function(...,
     central_strategy = central_strategy,
     inflow = inflow
   )
+
+  if (!is.null(tunnel_groups) && exists("used_tunnel_groups") && !is.null(used_tunnel_groups)) {
+    res <- postprocess_grouped_tunnel_result(
+      result = res,
+      original_strategy_list = original_strategy_list,
+      original_init = original_init,
+      original_inflow = original_inflow,
+      original_state_time_limit = original_state_time_limit,
+      used_tunnel_groups = used_tunnel_groups,
+      limits_by_strategy = limits_by_strategy
+    )
+  }
+
+  res
 }
 
 #' @export

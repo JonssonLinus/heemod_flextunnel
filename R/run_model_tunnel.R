@@ -73,6 +73,27 @@ complete_tunnel_time_limit <- function(tunnel_time_limit, group_names, strategy_
   stop("'Incorrect 'tunnel_time_limit' type.", call. = FALSE)
 }
 
+detect_tunnel_time_usage <- function(strategy, parameters, tunnel_groups) {
+  i_parameters <- interpolate(parameters)
+  expr_list <- as_expr_list(i_parameters)
+  transition <- interpolate(strategy$transition, more = expr_list)
+  states <- interpolate(strategy$states, more = expr_list)
+
+  tm <- matrix(transition, byrow = TRUE, ncol = get_matrix_order(transition))
+  state_names <- get_state_names(transition)
+
+  used_groups <- names(Filter(identity, lapply(tunnel_groups, function(member_states) {
+    state_hit <- any(vapply(states[member_states], state_uses_tunnel_time, logical(1)))
+    row_hit <- any(vapply(member_states, function(state_name) {
+      row_idx <- match(state_name, state_names)
+      any(vapply(tm[row_idx, ], quo_uses_tunnel_time, logical(1)))
+    }, logical(1)))
+    state_hit || row_hit
+  })))
+
+  used_groups
+}
+
 validate_tunnel_groups_against_states <- function(tunnel_groups, state_names) {
   grouped_states <- unlist(tunnel_groups, use.names = FALSE)
   missing_states <- setdiff(grouped_states, state_names)
@@ -86,6 +107,10 @@ validate_tunnel_groups_against_states <- function(tunnel_groups, state_names) {
       call. = FALSE
     )
   }
+}
+
+state_uses_tunnel_time <- function(state) {
+  any(vapply(state$.dots, quo_uses_tunnel_time, logical(1)))
 }
 
 interpolate_strategy_parameters <- function(strategy, parameters) {
@@ -239,6 +264,58 @@ build_group_expansion_map <- function(tunnel_groups, limits) {
     }
   }
   out
+}
+
+format_tunnel_group_message <- function(group_name, member_states) {
+  sprintf("%s [%s]", group_name, paste(member_states, collapse = ", "))
+}
+
+recollapse_grouped_counts <- function(count_table, tunnel_groups, limits) {
+  out <- count_table
+
+  for (group_name in names(tunnel_groups)) {
+    levels <- seq_len(limits[[group_name]] + 1L)
+    for (state_name in tunnel_groups[[group_name]]) {
+      pseudo_names <- group_level_names(group_name, state_name, levels)
+      present <- intersect(pseudo_names, names(out))
+      if (!length(present)) {
+        next
+      }
+      out[[state_name]] <- rowSums(out[present])
+      out <- out[-which(names(out) %in% present)]
+    }
+  }
+
+  out
+}
+
+postprocess_grouped_tunnel_result <- function(result,
+                                              original_strategy_list,
+                                              original_init,
+                                              original_inflow,
+                                              original_state_time_limit,
+                                              used_tunnel_groups,
+                                              limits_by_strategy) {
+  old_class <- class(result)
+  class(result) <- NULL
+
+  eval_strategy_list <- result[["eval_strategy_list"]]
+
+  for (strategy_name in names(eval_strategy_list)) {
+    eval_strategy_list[[strategy_name]]$counts <- recollapse_grouped_counts(
+      eval_strategy_list[[strategy_name]]$counts,
+      tunnel_groups = used_tunnel_groups,
+      limits = limits_by_strategy[[strategy_name]]
+    )
+  }
+
+  result[["eval_strategy_list"]] <- eval_strategy_list
+  result[["uneval_strategy_list"]] <- original_strategy_list
+  result[["init"]] <- original_init
+  result[["inflow"]] <- original_inflow
+  result[["state_time_limit"]] <- original_state_time_limit
+  class(result) <- old_class
+  result
 }
 
 rewrite_named_state_time_limit <- function(x, state_expansion_map) {
