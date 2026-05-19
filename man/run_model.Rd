@@ -14,6 +14,8 @@ run_model(
   cost = NULL,
   effect = NULL,
   state_time_limit = NULL,
+  tunnel_groups = NULL,
+  tunnel_time_limit = NULL,
   central_strategy = NULL,
   inflow = rep(0L, get_state_number(get_states(list(...)[[1]])))
 )
@@ -55,6 +57,14 @@ the cost-effectiveness plane.}
 \item{state_time_limit}{Optional expansion limit for
 \code{state_time}, see details.}
 
+\item{tunnel_groups}{Optional grouped tunnel specification
+created with \code{\link[=define_tunnel_groups]{define_tunnel_groups()}}.}
+
+\item{tunnel_time_limit}{Optional expansion limit for
+\code{tunnel_time}. This accepts the same forms as
+\code{state_time_limit}, but uses tunnel-group names instead
+of state names.}
+
 \item{central_strategy}{character. The name of the
 strategy at the center of the cost-effectiveness plane,
 for readability.}
@@ -93,6 +103,15 @@ names, for all strategies. 3. As a named list of named
 vectors: the limits are applied to the given state names
 for the given strategies.
 }
+
+Grouped tunnel states can be specified with
+\code{tunnel_groups}. Within a tunnel group, the
+\code{tunnel_time} counter continues when moving between
+grouped states instead of resetting on each transition.
+
+\code{tunnel_time_limit} follows the same three forms as
+\code{state_time_limit}, but uses tunnel-group names instead
+of state names.
 
 Counting method represents where the transition should occur,
 based on https://journals.sagepub.com/doi/10.1177/0272989X09340585:

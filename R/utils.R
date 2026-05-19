@@ -160,6 +160,9 @@ check_names <- function(x) {
   if (any("state_time" %in% x)) {
     stop("'state_time' is a reserved name.")
   }
+  if (any("tunnel_time" %in% x)) {
+    stop("'tunnel_time' is a reserved name.")
+  }
   if (any("C" %in% x)) {
     stop("'C' is a reserved name.")
   }
@@ -715,7 +718,8 @@ copy_param_env.uneval_parameters <- function(param, ...){
   not_found <- setdiff(to_find, 
                        c(names(list_vars), 
                          "model_time", 
-                         "state_time"
+                         "state_time",
+                         "tunnel_time"
                          ))
   copy_param_env.default(not_found, ...)
 }

@@ -38,6 +38,12 @@
 #'   [run_model_()] to avoid using `...`.
 #' @param state_time_limit Optional expansion limit for
 #'   `state_time`, see details.
+#' @param tunnel_groups Optional grouped tunnel specification
+#'   created with [define_tunnel_groups()].
+#' @param tunnel_time_limit Optional expansion limit for
+#'   `tunnel_time`. This accepts the same forms as
+#'   `state_time_limit`, but uses tunnel-group names instead
+#'   of state names.
 #' @param central_strategy character. The name of the
 #'   strategy at the center of the cost-effectiveness plane,
 #'   for readability.
@@ -60,6 +66,8 @@ run_model <- function(...,
                       method = c("life-table", "beginning", "end"),
                       cost = NULL, effect = NULL,
                       state_time_limit = NULL,
+                      tunnel_groups = NULL,
+                      tunnel_time_limit = NULL,
                       central_strategy = NULL,
                       inflow = rep(0L, get_state_number(get_states(list(...)[[1]])))) {
   
@@ -67,6 +75,54 @@ run_model <- function(...,
   
   init <- check_init(init, get_state_names(uneval_strategy_list[[1]]))
   inflow <- check_inflow(inflow, get_state_names(uneval_strategy_list[[1]]))
+
+  if (!is.null(tunnel_groups)) {
+    tunnel_groups <- as_tunnel_groups(tunnel_groups)
+
+    strategy_names <- names(uneval_strategy_list)
+    if (is.null(strategy_names)) {
+      strategy_names <- as.character(utils::as.roman(seq_along(uneval_strategy_list)))
+      names(uneval_strategy_list) <- strategy_names
+    } else if (any(strategy_names == "")) {
+      strategy_names <- as.character(utils::as.roman(seq_along(uneval_strategy_list)))
+      names(uneval_strategy_list) <- strategy_names
+    }
+
+    complete_ttl <- complete_tunnel_time_limit(
+      tunnel_time_limit = tunnel_time_limit,
+      group_names = names(tunnel_groups),
+      strategy_names = names(uneval_strategy_list),
+      cycles = cycles
+    )
+
+    expanded_strategy_list <- list()
+    expansion_maps <- list()
+    for (strategy_name in names(uneval_strategy_list)) {
+      interpolated <- interpolate_strategy_parameters(
+        uneval_strategy_list[[strategy_name]],
+        parameters
+      )
+      expanded_strategy_list[[strategy_name]] <- expand_one_grouped_strategy(
+        strategy = interpolated,
+        tunnel_groups = tunnel_groups,
+        limits = complete_ttl[[strategy_name]],
+        strategy_name = strategy_name
+      )
+      expansion_maps[[strategy_name]] <- build_group_expansion_map(
+        tunnel_groups,
+        complete_ttl[[strategy_name]]
+      )
+    }
+
+    uneval_strategy_list <- expanded_strategy_list
+    init <- expand_grouped_init_like(init, tunnel_groups, complete_ttl[[1]])
+    inflow <- expand_grouped_init_like(inflow, tunnel_groups, complete_ttl[[1]])
+    state_time_limit <- rewrite_state_time_limit_by_strategy(
+      state_time_limit = state_time_limit,
+      expansion_maps = expansion_maps,
+      strategy_names = names(uneval_strategy_list)
+    )
+  }
   
   run_model_(
     uneval_strategy_list = uneval_strategy_list,

@@ -97,6 +97,7 @@ run_dsa <- function(model, dsa) {
   )
 }
 
+#' @export
 get_model.dsa <- function(x) {
   x$model
 }
